@@ -1,4 +1,4 @@
-import { AndOr, Expansion, OneOrMany, SqlDirection, SqlOrder, SqlType, SqlWhere, SqlWhereOperator } from "../types/db.types";
+import { AndOr, Expansion, OneOrMany, SqlCondition, SqlDirection, SqlGroup, SqlOrder, SqlType, SqlWhere, SqlWhereOperator } from "../types/db.types";
 import { Client, escapeIdentifier } from "pg";
 import { CompiledWhere, CompileWhereOptions, FieldModifiers } from "../types/general.types";
 import { describeType, parseInList, unquoteLiteral } from "./object.utils";
@@ -13,9 +13,9 @@ export const ToAlias = 'toref';
 export const ThroughAlias = 'thref';
 export const IdField = 'id';
 
-/** Type guard to determine if a clause is a compound clause (has nested clauses) */
-function isCompoundClause(clause: SqlWhere): boolean {
-  return clause.clauses !== undefined && Array.isArray(clause.clauses) && clause.clauses.length > 0;
+/** Type guard to determine if a clause is a parenthesized group */
+export function isSqlGroup(clause: SqlWhere): clause is SqlGroup {
+  return 'clauses' in clause;
 }
 
 /** Recursively checks if any clause (including nested ones) has a relationPath */
@@ -23,9 +23,8 @@ export function hasRelationFilters(clauses: SqlWhere[] | undefined): boolean {
   if (!clauses?.length) return false;
   
   return clauses.some(clause => {
-    if (clause.relationPath) return true;
-    if (isCompoundClause(clause)) return hasRelationFilters(clause.clauses);
-    return false;
+    if (isSqlGroup(clause)) return hasRelationFilters(clause.clauses);
+    return !!clause.relationPath;
   });
 }
 
@@ -40,8 +39,14 @@ function normalizeValue(value: string | number | boolean | null): unknown {
   return typeof value === 'string' ? unquoteLiteral(value) : value;
 }
 
-/** Helper function to compile a single clause (and its nested clauses if present) */
+/** Helper function to compile a single clause, or a group of clauses in parentheses */
 function compileSingleClause(clause: SqlWhere, relationsUsed: Set<string>, values: unknown[]): string {
+  if (isSqlGroup(clause)) return `(${compileClausesRecursive(clause.clauses, relationsUsed, values)})`;
+  return compileCondition(clause, relationsUsed, values);
+}
+
+/** Compiles one comparison, binding its value as a parameter */
+function compileCondition(clause: SqlCondition, relationsUsed: Set<string>, values: unknown[]): string {
   const { isNumber, isBoolean, isNull } = describeType(clause.value);
   const isBitwise = clause.operator === SqlWhereOperator.BitwiseAnd;
   const isInList = clause.operator === SqlWhereOperator.In || clause.operator === SqlWhereOperator.NotIn;
@@ -63,31 +68,17 @@ function compileSingleClause(clause: SqlWhere, relationsUsed: Set<string>, value
 
   // Build the comparison. Every user-influenced value is bound as a parameter ($n)
   // rather than interpolated, so filter input can never alter the SQL structure.
-  let mainClause: string;
   if (isNullCheck || isNull) {
-    mainClause = `${field} ${isNullCheck ? clause.operator : SqlWhereOperator.IsNull}`;
-  } else if (isInList) {
+    return `${field} ${isNullCheck ? clause.operator : SqlWhereOperator.IsNull}`;
+  }
+  if (isInList) {
     const elements = parseInList(clause.value);
-    if (!elements.length) {
-      mainClause = clause.operator === SqlWhereOperator.In ? 'FALSE' : 'TRUE';
-    } else {
-      const placeholders = elements.map(element => bind(values, element)).join(', ');
-      mainClause = `${field} ${clause.operator} (${placeholders})`;
-    }
-  } else {
-    const placeholder = bind(values, normalizeValue(clause.value));
-    mainClause = `${field} ${clause.operator} ${placeholder}${isBitwise ? ' > 0' : ''}`;
+    if (!elements.length) return clause.operator === SqlWhereOperator.In ? 'FALSE' : 'TRUE';
+    const placeholders = elements.map(element => bind(values, element)).join(', ');
+    return `${field} ${clause.operator} (${placeholders})`;
   }
-
-  // If there are nested clauses, recursively compile them and wrap everything in parentheses
-  if (isCompoundClause(clause)) {
-    const nestedClauses = compileClausesRecursive(clause.clauses!, relationsUsed, values);
-    // Add connector before nested clauses (use first nested clause's andOr or default to AND)
-    const connector = clause.clauses![0].andOr || AndOr.And;
-    return `(${mainClause} ${connector} ${nestedClauses})`;
-  }
-
-  return mainClause;
+  const placeholder = bind(values, normalizeValue(clause.value));
+  return `${field} ${clause.operator} ${placeholder}${isBitwise ? ' > 0' : ''}`;
 }
 
 /** Helper function to recursively compile clauses and track relations */

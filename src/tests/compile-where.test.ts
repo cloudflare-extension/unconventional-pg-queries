@@ -121,10 +121,8 @@ test('Bitwise AND operator', () => {
 test('Compound clause: (age > 18 AND age < 65)', () => {
   const clauses: SqlWhere[] = [
     {
-      field: 'age',
-      operator: SqlWhereOperator.Gt,
-      value: 18,
       clauses: [
+        { field: 'age', operator: SqlWhereOperator.Gt, value: 18 },
         { field: 'age', operator: SqlWhereOperator.Lt, value: 65, andOr: AndOr.And }
       ]
     }
@@ -137,19 +135,15 @@ test('Compound clause: (age > 18 AND age < 65)', () => {
 test('Multiple compound clauses: (age > 18 AND age < 65) OR (role = admin AND verified = true)', () => {
   const clauses: SqlWhere[] = [
     {
-      field: 'age',
-      operator: SqlWhereOperator.Gt,
-      value: 18,
       clauses: [
+        { field: 'age', operator: SqlWhereOperator.Gt, value: 18 },
         { field: 'age', operator: SqlWhereOperator.Lt, value: 65, andOr: AndOr.And }
       ]
     },
     {
-      field: 'role',
-      operator: SqlWhereOperator.Eq,
-      value: 'admin',
       andOr: AndOr.Or,
       clauses: [
+        { field: 'role', operator: SqlWhereOperator.Eq, value: 'admin' },
         { field: 'verified', operator: SqlWhereOperator.Eq, value: true, andOr: AndOr.And }
       ]
     }
@@ -166,17 +160,13 @@ test('Nested compound clauses: status = active AND (age > 18 OR (premium = true 
   const clauses: SqlWhere[] = [
     { field: 'status', operator: SqlWhereOperator.Eq, value: 'active' },
     {
-      field: 'age',
-      operator: SqlWhereOperator.Gt,
-      value: 18,
       andOr: AndOr.And,
       clauses: [
+        { field: 'age', operator: SqlWhereOperator.Gt, value: 18 },
         {
-          field: 'premium',
-          operator: SqlWhereOperator.Eq,
-          value: true,
           andOr: AndOr.Or,
           clauses: [
+            { field: 'premium', operator: SqlWhereOperator.Eq, value: true },
             { field: 'trial_active', operator: SqlWhereOperator.Eq, value: true, andOr: AndOr.And }
           ]
         }
@@ -187,6 +177,28 @@ test('Nested compound clauses: status = active AND (age > 18 OR (premium = true 
   assert.deepEqual(result, {
     text: 'WHERE fromref."status" = $1 AND (fromref."age" > $2 OR (fromref."premium" = $3 AND fromref."trial_active" = $4))',
     values: ['active', 18, true, true]
+  });
+});
+
+// Test 11b: A group that opens with another group keeps every clause of both
+test('Group opening with a group: ((age > 18 OR premium = true) AND status = active)', () => {
+  const clauses: SqlWhere[] = [
+    {
+      clauses: [
+        {
+          clauses: [
+            { field: 'age', operator: SqlWhereOperator.Gt, value: 18 },
+            { field: 'premium', operator: SqlWhereOperator.Eq, value: true, andOr: AndOr.Or }
+          ]
+        },
+        { field: 'status', operator: SqlWhereOperator.Eq, value: 'active', andOr: AndOr.And }
+      ]
+    }
+  ];
+  const result = compileWhere(clauses);
+  assert.deepEqual(result, {
+    text: 'WHERE ((fromref."age" > $1 OR fromref."premium" = $2) AND fromref."status" = $3)',
+    values: [18, true, 'active']
   });
 });
 
@@ -274,12 +286,9 @@ test('Relation filtering in compound clause', () => {
   const clauses: SqlWhere[] = [
     { field: 'age', operator: SqlWhereOperator.Gt, value: 25 },
     {
-      field: 'name',
-      operator: SqlWhereOperator.Like,
-      value: 'Tech%',
-      relationPath: 'company',
       andOr: AndOr.And,
       clauses: [
+        { field: 'name', operator: SqlWhereOperator.Like, value: 'Tech%', relationPath: 'company' },
         { field: 'active', operator: SqlWhereOperator.Eq, value: true, relationPath: 'company', andOr: AndOr.And }
       ]
     }

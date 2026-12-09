@@ -265,7 +265,7 @@ AND (fromref."age")::int > 30 // [!code focus]
 
 ## Compound Clauses (Parenthetical Grouping)
 
-For complex filtering logic requiring parentheses, add a `clauses` property to any `SqlWhere` clause. The main clause and its nested clauses will be grouped together in parentheses, allowing you to control operator precedence.
+For complex filtering logic requiring parentheses, use a group: an entry with a `clauses` array in place of `field`, `operator`, and `value`. Its clauses are wrapped in parentheses and joined by their own `andOr`, and the group's `andOr` joins it to the entry before it.
 
 ### Basic Compound Clause
 
@@ -274,19 +274,15 @@ For complex filtering logic requiring parentheses, add a `clauses` property to a
     table: 'public.users',
     where: [ // [!code focus]
         { // [!code focus]
-            field: 'age', // [!code focus]
-            operator: SqlWhereOperator.Gt, // [!code focus]
-            value: 18, // [!code focus]
             clauses: [ // [!code focus]
+                { field: 'age', operator: SqlWhereOperator.Gt, value: 18 }, // [!code focus]
                 { field: 'age', operator: SqlWhereOperator.Lt, value: 65, andOr: AndOr.And } // [!code focus]
             ] // [!code focus]
         }, // [!code focus]
         { // [!code focus]
             andOr: AndOr.Or, // [!code focus]
-            field: 'role', // [!code focus]
-            operator: SqlWhereOperator.Eq, // [!code focus]
-            value: 'admin', // [!code focus]
             clauses: [ // [!code focus]
+                { field: 'role', operator: SqlWhereOperator.Eq, value: 'admin' }, // [!code focus]
                 { field: 'verified', operator: SqlWhereOperator.Eq, value: true, andOr: AndOr.And } // [!code focus]
             ] // [!code focus]
         } // [!code focus]
@@ -302,7 +298,7 @@ WHERE (fromref."age" > 18 AND fromref."age" < 65) OR (fromref."role" = 'admin' A
 
 ### Nested Compound Clauses
 
-Compound clauses can be nested to create even more complex filtering logic:
+Groups can contain other groups, in any position:
 
 ```ts
 {
@@ -311,16 +307,12 @@ Compound clauses can be nested to create even more complex filtering logic:
         { field: 'status', operator: SqlWhereOperator.Eq, value: 'active' }, // [!code focus]
         { // [!code focus]
             andOr: AndOr.And, // [!code focus]
-            field: 'age', // [!code focus]
-            operator: SqlWhereOperator.Gt, // [!code focus]
-            value: 18, // [!code focus]
             clauses: [ // [!code focus]
+                { field: 'age', operator: SqlWhereOperator.Gt, value: 18 }, // [!code focus]
                 { // [!code focus]
-                    field: 'premium', // [!code focus]
-                    operator: SqlWhereOperator.Eq, // [!code focus]
-                    value: true, // [!code focus]
                     andOr: AndOr.Or, // [!code focus]
                     clauses: [ // [!code focus]
+                        { field: 'premium', operator: SqlWhereOperator.Eq, value: true }, // [!code focus]
                         { field: 'trial_active', operator: SqlWhereOperator.Eq, value: true, andOr: AndOr.And } // [!code focus]
                     ] // [!code focus]
                 } // [!code focus]
@@ -337,7 +329,7 @@ WHERE fromref."status" = 'active' AND (fromref."age" > 18 OR (fromref."premium" 
 ```
 
 :::tip NOTE
-Any `SqlWhere` clause can optionally have a `clauses` property containing additional nested conditions. When present, the main clause and all nested clauses are wrapped in parentheses and combined using their respective `andOr` operators.
+A `SqlWhere` entry is either a `SqlCondition` (`field`, `operator`, `value`) or a `SqlGroup` (`clauses`). The `andOr` of the first entry in any list is ignored.
 :::
 
 ## Filtering on Relations

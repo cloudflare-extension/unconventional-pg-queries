@@ -64,18 +64,23 @@ export interface SqlOrder {
   direction: SqlDirection;
 }
 
-export interface SqlWhere {
+/** A single comparison in a WHERE clause */
+export interface SqlCondition {
   field: string;
   jsonPath?: string[];
   relationPath?: string; // For relation filtering, e.g., "company" for filtering on company.name
   operator: SqlWhereOperator;
   value: string | number | boolean | null;
   andOr?: AndOr;
-  
-  /** Optional: Additional clauses to group with this one in parentheses
-  /* When present, generates: (this_clause AND/OR additional_clauses) */
-  clauses?: SqlWhere[];
 }
+
+/** Clauses wrapped in parentheses, each joined to the one before it by its own andOr */
+export interface SqlGroup {
+  clauses: SqlWhere[];
+  andOr?: AndOr;
+}
+
+export type SqlWhere = SqlCondition | SqlGroup;
 
 export interface SqlPaginate {
   field: string;
