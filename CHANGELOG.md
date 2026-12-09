@@ -1,3 +1,9 @@
+## 4.0.0 (2026-12-09)
+
+##### New Features
+
+*  Allow Where conditions to start with groups instead of requiring a single condition ([b5b15bfd](https://github.com/cloudflare-extension/unconventional-pg-queries/commit/b5b15bfd5ee195cabc06c0399b372a49cd32d6e7))
+
 ### 3.1.0 (2026-10-19)
 
 ##### New Features
